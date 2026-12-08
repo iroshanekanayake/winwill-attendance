@@ -1,0 +1,28 @@
+WINWILL v11 — FIREBASE SETUP (එක් වරක් පමණි)
+
+A. Firebase project එක හදමු
+1. console.firebase.google.com -> Add project (Google Analytics අවශ්‍ය නැහැ).
+2. Build -> Authentication -> Get started -> Sign-in method -> "Email/Password" Enable කරන්න.
+3. Authentication -> Settings -> Authorized domains -> Add domain:  <ඔබේ-github-username>.github.io
+4. Build -> Firestore Database -> Create database -> Production mode -> location: asia-south1 (Mumbai).
+5. Firestore -> Rules tab -> firestore.rules ෆයිල් එකේ අන්තර්ගතය paste කර Publish කරන්න.
+6. Project settings (⚙) -> Your apps -> Web (</>) -> Register app -> පෙන්වන firebaseConfig අගයන් firebase-config.js එකට paste කරන්න.
+
+B. GitHub එකට
+7. index.html, service-worker.js, firebase-config.js යන ෆයිල් repository root එකේ එකම commit එකකින් replace කරන්න (firestore.rules, මේ txt ෆයිල් උඩුගත කරන්න අවශ්‍ය නැහැ).
+
+C. පරිශීලකයන්ට
+8. App එක online ඇරපුවම "Update available" bar එකක් එනවා -> Update ඔබන්න.
+9. Settings -> Cloud Sync -> Create Account (හෝ Sign In). ෆෝන් එකේ තියෙන දත්ත ස්වයංක්‍රීයව cloud එකට යනවා.
+10. Update කිරීමට කලින් Settings -> Save a Backup එකක් ගන්න (අමතර ආරක්ෂාවට).
+
+දත්ත ආරක්ෂාව
+- Firebase නැතුව / sign-in නොකර / offline වුණත් app එක පරණ විදියටම වැඩ කරනවා. දත්ත phone එකේ localStorage එකේ ඒ විදියටම තියෙනවා.
+- Sync නිසා phone එකේ දත්ත කිසිදා මැකෙන්නේ නැහැ. Sign out කළත් මැකෙන්නේ නැහැ.
+- පළමු sign-in: phone එකේ දත්ත cloud එකට යනවා. එකම මාසයට දෙපැත්තේම දත්ත තිබුණොත් දින අනුව එකතු කරනවා (merge).
+- එක් එක් පරිශීලකයා දකින්නේ තමන්ගේ දත්ත පමණයි (firestore.rules).
+- Theme / brightness phone එකට විශේෂයි, sync වෙන්නේ නැහැ.
+- Firebase apiKey එක රහසක් නොවේ; ආරක්ෂාව rules වලින්.
+
+මීළඟ release වලදී: service-worker.js හි CACHE නම (winwill-attendance-v11) v12, v13... ලෙස වැඩි කරන්න.
+එවිට පරිශීලකයන්ට ස්වයංක්‍රීයව "Update" bar එක පෙනේ.
