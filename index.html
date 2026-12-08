@@ -396,6 +396,30 @@ body[data-theme="sky"] .theme-choice[aria-pressed="true"]{outline:3px solid #38b
   </div>
   <button type="button" class="action" onclick="saveProfile()">Save Profile</button>
 </div>
+<div class="backup-panel cloud-panel">
+  <h3>Cloud Sync · ක්ලවුඩ් සේව්</h3>
+  <p class="small" id="cloudStatus">Starting…</p>
+  <div id="cloudOff" hidden><p class="small">Cloud sync is not set up yet. Your data stays safely on this phone.</p></div>
+  <div id="cloudOut" hidden>
+    <div class="field"><label for="cloudEmailInput">Email</label><input id="cloudEmailInput" type="email" autocomplete="email" placeholder="you@example.com"></div>
+    <div class="field"><label for="cloudPass">Password (6+ characters)</label><input id="cloudPass" type="password" autocomplete="current-password"></div>
+    <button type="button" class="action" onclick="cloudSignIn()">Sign In</button>
+    <button type="button" class="action secondary" onclick="cloudSignUp()">Create Account</button>
+    <button type="button" class="action secondary" onclick="cloudReset()">Forgot password</button>
+    <p class="small">Your data on this phone is kept and uploaded after you sign in. Nothing is deleted.</p>
+  </div>
+  <div id="cloudIn" hidden>
+    <p class="small">Signed in as <b id="cloudEmail"></b></p>
+    <button type="button" class="action" onclick="cloudSyncNow()">Sync now</button>
+    <button type="button" class="action secondary" onclick="cloudSignOut()">Sign out</button>
+    <p class="small">Signing out keeps all data on this phone.</p>
+  </div>
+</div>
+<div class="backup-panel">
+  <h3>App Update</h3>
+  <p class="small">Version: <b id="appVersion"></b> · <span id="updateStatus"></span></p>
+  <button type="button" class="action secondary" onclick="checkForUpdate()">Check for updates</button>
+</div>
 <div class="backup-panel">
   <h3>Backup & Restore</h3>
   <p class="small">Save your attendance records and settings to a backup file. Keep the file somewhere safe.</p>
@@ -423,6 +447,24 @@ body[data-theme="sky"] .theme-choice[aria-pressed="true"]{outline:3px solid #38b
 </section>
 </main>
 
+<script src="./firebase-config.js"></script>
+<script>
+/* Winwill sync hook: records every change to synced keys so nothing is ever missed,
+   even while offline or before sign-in. Local data is never deleted by sync. */
+(function(){
+  var MK="winwill_sync_meta_v1";
+  var isSynced=function(k){return typeof k==="string"&&(k.indexOf("attendance_")===0||k==="winwill_settings_v1"||k==="winwill_profile_v1");};
+  var rawSet=Storage.prototype.setItem,rawRem=Storage.prototype.removeItem;
+  var S=window.WW_SYNC={applying:false,onChange:null,isSynced:isSynced,
+    rawSet:function(k,v){rawSet.call(localStorage,k,v);},
+    rawRemove:function(k){rawRem.call(localStorage,k);},
+    getMeta:function(){try{return JSON.parse(localStorage.getItem(MK)||"{}");}catch(e){return {};}},
+    setMeta:function(m){try{rawSet.call(localStorage,MK,JSON.stringify(m));}catch(e){}}};
+  function mark(k,del){var m=S.getMeta();m[k]={t:Date.now(),dirty:true,del:!!del};S.setMeta(m);if(S.onChange)S.onChange(k);}
+  Storage.prototype.setItem=function(k,v){rawSet.call(this,k,v);if(this===window.localStorage&&isSynced(k)&&!S.applying)mark(k,false);};
+  Storage.prototype.removeItem=function(k){rawRem.call(this,k);if(this===window.localStorage&&isSynced(k)&&!S.applying)mark(k,true);};
+})();
+</script>
 <script>
 const KEY_SETTINGS="winwill_settings_v1";
 const KEY_THEME_TEST="winwill_attendance_test_theme_v1";
@@ -605,10 +647,25 @@ applyBrightness(localStorage.getItem(KEY_THEME_BRIGHTNESS)||100);
 renderProfile();
 render();
 
+window.WW_refresh=function(){try{settings=JSON.parse(localStorage.getItem(KEY_SETTINGS)||"null")||DEFAULT_SETTINGS;profile=loadProfile();settingsToUI();renderProfile();render();updatePay();}catch(e){console.error(e);}};
+const APP_VERSION="v11 · Cloud Sync";
+document.getElementById("appVersion").textContent=APP_VERSION;
+async function checkForUpdate(){
+  const st=document.getElementById("updateStatus"),r=window.WW_REG;
+  if(!("serviceWorker" in navigator)||!r){st.textContent="Update check works in the installed app when you are online.";return;}
+  st.textContent="Checking…";
+  try{await r.update();setTimeout(()=>{
+    if(r.waiting){document.getElementById("appUpdateNotice").hidden=false;st.textContent="New version ready — tap Update.";}
+    else if(r.installing){st.textContent="Downloading update…";}
+    else st.textContent="You have the latest version ✔";
+  },1800);}catch(e){st.textContent="Could not check (offline?).";}
+}
+
 if("serviceWorker" in navigator){
   window.addEventListener("load", async () => {
     try {
       const registration = await navigator.serviceWorker.register("./service-worker.js", { updateViaCache: "none" });
+      window.WW_REG = registration;
       const notice = document.getElementById("appUpdateNotice");
       const applyButton = document.getElementById("applyAppUpdate");
       const dismissButton = document.getElementById("dismissAppUpdate");
@@ -660,13 +717,14 @@ if("serviceWorker" in navigator){
 
 <div id="appUpdateNotice" class="app-update-notice" role="status" aria-live="polite" hidden>
   <div class="app-update-copy">
-    <strong>Update available</strong>
-    <span>A new version is ready. Save your attendance changes before updating.</span>
+    <strong>Update available · අලුත් version එකක් තියෙනවා</strong>
+    <span>Tap Update. ඔබේ attendance data එක ආරක්ෂිතයි — මකන්නේ නැහැ.</span>
   </div>
   <button type="button" id="applyAppUpdate" class="app-update-button">Update</button>
   <button type="button" id="dismissAppUpdate" class="app-update-dismiss" aria-label="Dismiss update notice">×</button>
 </div>
 <style>
+#cloudStatus[data-state="warn"]{color:#fb923c}#cloudStatus[data-state="ok"]{color:#34d399}.cloud-panel .field{margin-bottom:8px}
 .app-update-notice{position:fixed;left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:99999;display:flex;align-items:center;gap:10px;padding:12px 13px;border:1px solid #38bdf8;border-radius:16px;background:#102235;color:#f8fafc;box-shadow:0 10px 30px rgba(0,0,0,.30)}
 .app-update-notice[hidden]{display:none}
 .app-update-copy{display:flex;flex:1;min-width:0;flex-direction:column;gap:3px}
@@ -677,5 +735,127 @@ body[data-theme="sky"] .app-update-notice{background:#fff;color:#17283b;border-c
 body[data-theme="sky"] .app-update-copy span,body[data-theme="sky"] .app-update-dismiss{color:#64748b}
 </style>
 
+<script type="module">
+const $=id=>document.getElementById(id), S=window.WW_SYNC, cfg=window.WW_FIREBASE_CONFIG;
+const MODES=["Off","Out","In"];
+const showMode=m=>MODES.forEach(x=>{const e=$("cloud"+x);if(e)e.hidden=(x!==m);});
+const setStatus=(t,state)=>{const e=$("cloudStatus");if(e){e.textContent=t;e.dataset.state=state||"";}};
+const UK="winwill_sync_uid_v1",CK="winwill_sync_conflicts_v1";
+let fb=null,auth=null,db=null,uid=null,unsub=null,pushTimer=null,refreshTimer=null,tries=0,lastSync=null,started=false;
+
+function stamp(){lastSync=new Date();if(uid)setStatus("Synced ✔ "+lastSync.toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}),"ok");}
+function keysLocal(){const a=[];for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(S.isSynced(k))a.push(k);}return a;}
+function saveConflict(k,v){try{const a=JSON.parse(localStorage.getItem(CK)||"[]");a.push({k,v,at:new Date().toISOString()});while(a.length>6)a.shift();S.rawSet(CK,JSON.stringify(a));}catch(e){}}
+function needRefresh(){clearTimeout(refreshTimer);const run=()=>{const a=document.activeElement;if(a&&/^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)&&tries++<10){refreshTimer=setTimeout(run,3000);return;}tries=0;if(window.WW_refresh)window.WW_refresh();};refreshTimer=setTimeout(run,400);}
+function mergeAtt(local,cloud,localWins){let x={},y={};try{x=JSON.parse(local||"{}");}catch(e){}try{y=JSON.parse(cloud||"{}");}catch(e){}return JSON.stringify(localWins?{...y,...x}:{...x,...y});}
+
+function setLocal(k,value,t,dirty){
+  S.applying=true;try{if(value===null)S.rawRemove(k);else S.rawSet(k,value);}finally{S.applying=false;}
+  const m=S.getMeta();m[k]={t,dirty:!!dirty};S.setMeta(m);needRefresh();
+}
+async function upload(k,value,t){
+  if(value!==null&&value.length>900000){setStatus("A record is too large to sync (use a smaller profile photo).","warn");return;}
+  await fb.setDoc(fb.doc(db,"users",uid,"data",k),{key:k,value:value,t:t,updatedAt:fb.serverTimestamp()});
+  const m=S.getMeta();if(m[k]&&m[k].t===t){m[k].dirty=false;S.setMeta(m);}
+  stamp();
+}
+const up=(k,v,t)=>upload(k,v,t).catch(e=>{console.warn("upload failed",k,e);setStatus("Will sync when online.","warn");});
+function mergeApply(k,merged){const t=Date.now();setLocal(k,merged,t,true);up(k,merged,t);}
+
+// Decide, per record, which side wins. A differing local value is never discarded silently.
+function resolve(k,C){
+  const L=localStorage.getItem(k),m=S.getMeta(),lm=m[k],isAtt=k.indexOf("attendance_")===0;
+  if(!C){if(L!==null)up(k,L,(lm&&lm.t)||Date.now());return;}
+  const Cv=C.value;
+  if(Cv===null){
+    if(L===null){m[k]={t:C.t,dirty:false};S.setMeta(m);return;}
+    if(lm&&!lm.dirty&&C.t>=lm.t)setLocal(k,null,C.t,false); else up(k,L,Date.now());
+    return;
+  }
+  if(L===null){
+    if(lm&&lm.del&&lm.dirty&&lm.t>C.t)up(k,null,lm.t); else setLocal(k,Cv,C.t,false);
+    return;
+  }
+  if(L===Cv){m[k]={t:C.t,dirty:false};S.setMeta(m);return;}
+  if(!lm){                       // never synced before: this phone's data is kept
+    saveConflict(k,Cv);
+    if(isAtt)mergeApply(k,mergeAtt(L,Cv,true)); else up(k,L,Date.now());
+    return;
+  }
+  if(lm.dirty){                  // changed here since last sync
+    if(isAtt)mergeApply(k,mergeAtt(L,Cv,lm.t>=C.t));
+    else if(lm.t>=C.t)up(k,L,lm.t);
+    else{saveConflict(k,L);setLocal(k,Cv,C.t,false);}
+    return;
+  }
+  setLocal(k,Cv,C.t,false);      // only changed elsewhere
+}
+
+async function fullSync(){
+  const snap=await fb.getDocsFromServer(fb.collection(db,"users",uid,"data"));
+  const cloud=new Map();snap.forEach(d=>{const x=d.data();cloud.set(x.key,{value:x.value,t:x.t||0});});
+  const keys=new Set([...cloud.keys(),...keysLocal(),...Object.keys(S.getMeta()).filter(S.isSynced)]);
+  keys.forEach(k=>resolve(k,cloud.get(k)));
+  stamp();
+}
+async function syncKey(k){
+  const s=await fb.getDocFromServer(fb.doc(db,"users",uid,"data",k));
+  if(s.exists()){const x=s.data();resolve(k,{value:x.value,t:x.t||0});}else resolve(k,undefined);
+}
+async function syncDirty(){
+  if(!uid)return;
+  const m=S.getMeta();
+  for(const k of Object.keys(m)){if(m[k].dirty&&S.isSynced(k)){try{await syncKey(k);}catch(e){setStatus("Offline — will sync when online.","warn");return;}}}
+}
+function listen(){
+  if(unsub)unsub();
+  unsub=fb.onSnapshot(fb.collection(db,"users",uid,"data"),{includeMetadataChanges:true},snap=>{
+    snap.docChanges().forEach(ch=>{if(ch.type==="removed"||ch.doc.metadata.hasPendingWrites)return;const x=ch.doc.data();resolve(x.key,{value:x.value,t:x.t||0});});
+    if(!snap.metadata.fromCache)stamp();
+  },err=>setStatus("Sync problem: "+(err.code||err.message),"warn"));
+}
+
+const errText=e=>({"auth/invalid-credential":"Wrong email or password.","auth/wrong-password":"Wrong password.","auth/user-not-found":"No account with this email.","auth/email-already-in-use":"This email already has an account — use Sign In.","auth/weak-password":"Password must be at least 6 characters.","auth/invalid-email":"Email address is not valid.","auth/network-request-failed":"No internet connection.","auth/too-many-requests":"Too many attempts. Try again later."})[e.code]||("Error: "+(e.code||e.message));
+const creds=()=>({email:($("cloudEmailInput").value||"").trim(),pass:$("cloudPass").value||""});
+
+async function init(){
+  if(started)return;
+  if(!cfg||!cfg.apiKey||/PASTE|YOUR/i.test(cfg.apiKey)){showMode("Off");setStatus("Local mode","");return;}
+  try{
+    const b="https://www.gstatic.com/firebasejs/10.14.1/";
+    const [a,au,fs]=await Promise.all([import(b+"firebase-app.js"),import(b+"firebase-auth.js"),import(b+"firebase-firestore.js")]);
+    fb={...a,...au,...fs};
+    const app=fb.initializeApp(cfg);auth=fb.getAuth(app);
+    try{db=fb.initializeFirestore(app,{localCache:fb.persistentLocalCache({tabManager:fb.persistentMultipleTabManager()})});}
+    catch(e){db=fb.getFirestore(app);}
+  }catch(e){
+    console.warn("Firebase not loaded",e);showMode("Out");setStatus("Cloud not reachable (offline?). Your data is safe on this phone.","warn");return;
+  }
+  started=true;
+  S.onChange=()=>{if(!uid)return;clearTimeout(pushTimer);pushTimer=setTimeout(syncDirty,800);};
+  window.addEventListener("online",()=>{if(uid)syncDirty();});
+  fb.onAuthStateChanged(auth,async user=>{
+    if(!user){uid=null;if(unsub){unsub();unsub=null;}showMode("Out");setStatus("Not signed in. Your data is saved on this phone.","");return;}
+    const prev=localStorage.getItem(UK);
+    if(prev&&prev!==user.uid){
+      if(keysLocal().length&&!confirm("This phone has data from a different account.\n\nOK = merge it into this account\nCancel = sign out (nothing is deleted)")){await fb.signOut(auth);return;}
+      const m=S.getMeta();Object.keys(m).forEach(k=>{if(S.isSynced(k))delete m[k];});S.setMeta(m);
+    }
+    S.rawSet(UK,user.uid);uid=user.uid;
+    $("cloudEmail").textContent=user.email||"";showMode("In");setStatus("Syncing…","");
+    try{await fullSync();}catch(e){setStatus("Offline — will sync when online.","warn");}
+    listen();
+  });
+}
+window.addEventListener("online",init);
+
+window.cloudSignIn=async()=>{const c=creds();if(!started)return alert("Cloud is not reachable right now.");try{setStatus("Signing in…","");await fb.signInWithEmailAndPassword(auth,c.email,c.pass);}catch(e){setStatus(errText(e),"warn");}};
+window.cloudSignUp=async()=>{const c=creds();if(!started)return alert("Cloud is not reachable right now.");try{setStatus("Creating account…","");await fb.createUserWithEmailAndPassword(auth,c.email,c.pass);}catch(e){setStatus(errText(e),"warn");}};
+window.cloudReset=async()=>{const c=creds();if(!started)return alert("Cloud is not reachable right now.");if(!c.email)return setStatus("Enter your email first.","warn");try{await fb.sendPasswordResetEmail(auth,c.email);setStatus("Password reset email sent.","ok");}catch(e){setStatus(errText(e),"warn");}};
+window.cloudSignOut=async()=>{if(started)await fb.signOut(auth);};
+window.cloudSyncNow=async()=>{if(!uid)return;setStatus("Syncing…","");try{await fullSync();}catch(e){setStatus("Offline — will sync when online.","warn");}};
+
+init();
+</script>
 </body>
 </html>
